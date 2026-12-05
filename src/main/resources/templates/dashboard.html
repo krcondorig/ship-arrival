@@ -825,10 +825,24 @@
                                 <!-- Llega hoy: arribo programado para hoy, aún en el mar -->
                                 <span th:if="${s.daysRemaining == 0 and s.status.name() != 'ARRIVED'}"
                                       class="days-badge badge-urgent">Llega Hoy</span>
-                                <!-- Arribó hace N días (sobrestadía): daysRemaining negativo -->
-                                <span th:if="${s.daysRemaining &lt; 0}"
+                                <!-- Arribó hace N días (sobrestadía): un negativo solo es arribo
+                                     cuando el estado ya es ARRIVED. -->
+                                <span th:if="${s.daysRemaining &lt; 0 and s.status.name() == 'ARRIVED'}"
                                       class="days-badge badge-success"
                                       th:text="|Hace ${-s.daysRemaining} d|">Hace 3 d</span>
+                                <!-- ETA vencida sin arribo confirmado. daysRemaining sale de
+                                     ChronoUnit.DAYS.between(hoy, ETA), así que un negativo solo prueba
+                                     que la fecha estimada ya pasó, no que el buque haya atracado: el
+                                     verde "Hace N d" se reserva a status ARRIVED y aquí el retraso se
+                                     marca en rojo (badge-urgent), igual que la ventana de ≤3 días.
+                                     Sin esta distinción una guía IN_TRANSIT con ETA vencida mostraba
+                                     Estado "En Tránsito" y Días "Hace 2 d" en verde. -->
+                                <span th:if="${s.daysRemaining &lt; 0 and s.status.name() != 'ARRIVED'}"
+                                      class="days-badge badge-urgent"
+                                      th:title="|ETA vencida hace ${-s.daysRemaining} días y sin arribo confirmado|">
+                                    <span th:text="|Vencida ${-s.daysRemaining} d|">Vencida 3 d</span>
+                                    <span class="sr-only">, sin arribo confirmado</span>
+                                </span>
                                 <!-- Futuro: ventana de alerta ETA ≤ 3 días -->
                                 <span th:if="${s.daysRemaining &gt; 0 and s.daysRemaining &lt;= 3}"
                                       class="days-badge badge-urgent"
@@ -1192,16 +1206,6 @@
             summary.className = 'alert alert-danger mt-3 mb-0';
             summary.textContent = status.message || 'El monitoreo falló.';
 
-            if (status.runUrl) {
-                const link = document.createElement('a');
-                link.href = status.runUrl;
-                link.target = '_blank';
-                link.rel = 'noopener';
-                link.className = 'alert-link ms-1';
-                link.textContent = 'Ver en GitHub Actions';
-                summary.appendChild(document.createTextNode(' '));
-                summary.appendChild(link);
-            }
         }
 
         async function refreshLiveStatus() {

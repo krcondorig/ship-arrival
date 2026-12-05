@@ -91,22 +91,20 @@ class RemoteTrackingControllerTest {
     }
 
     @Test
-    @DisplayName("Si el egreso por Cloudflare WARP no responde, el mensaje lo dice")
-    void shouldReportEgressOffline() throws Exception {
+    @DisplayName("Si el monitoreo falla en la nube, el aviso es neutro")
+    void shouldReportNeutralFailureMessageOnCloudFailure() throws Exception {
         AppUser admin = givenAdmin();
         when(gitHubActionsClient.isEnabled()).thenReturn(true);
         when(gitHubActionsClient.findRun(987654L)).thenReturn(Optional.of(
                 new GitHubRunState(987654L, "completed", "failure",
                         "https://github.com/x/y/actions/runs/987654", null)));
-        when(gitHubActionsClient.findFailedStep(987654L))
-                .thenReturn(Optional.of("Connect WARP through SOCKS5 proxy"));
 
         mockMvc.perform(get("/shipments/live-status").param("runId", "987654")
                         .sessionAttr(AuthFilter.SESSION_USER_ID, admin.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.phase").value("FAILED"))
                 .andExpect(jsonPath("$.message").value(
-                        LiveTrackingStatusService.EGRESS_OFFLINE_MESSAGE));
+                        LiveTrackingStatusService.FAILURE_MESSAGE));
     }
 
     @Test
