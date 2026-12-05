@@ -38,6 +38,27 @@ jobs:
       - name: Make Maven wrapper executable
         run: chmod +x mvnw
 
+      - name: Cache Maven distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-dist-${{ runner.os }}-3.10.0-v1
+
+      - name: Ensure Maven distribution
+        run: |
+          set -uo pipefail
+          for i in 1 2 3; do
+            if ./mvnw -v; then
+              echo "Maven disponible en el intento ${i}."
+              exit 0
+            fi
+            echo "::warning::Maven no se pudo resolver (intento ${i}/3); se limpia el caché parcial y se reintenta."
+            rm -rf "$HOME/.m2/wrapper/dists"
+            sleep 10
+          done
+          echo "::error::No se pudo descargar Maven tras 3 intentos. Revisa el estado de repo.maven.apache.org."
+          exit 1
+
       - name: Build application (before WARP)
         run: ./mvnw -B -Dmaven.test.skip=true package
 
