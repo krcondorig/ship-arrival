@@ -48,108 +48,20 @@ class LiveTrackingStatusServiceTest {
     }
 
     @Test
-    @DisplayName("Cuando falla el paso de salida por WARP, avisa de que el egreso no responde")
-    void shouldExplainEgressFailure() {
+    @DisplayName("Ante un fallo de la nube, el aviso es neutro y no filtra detalles internos")
+    void shouldShowNeutralFailureMessage() {
         when(gitHubActionsClient.findRun(RUN_ID)).thenReturn(Optional.of(run("completed", "failure")));
-        when(gitHubActionsClient.findFailedStep(RUN_ID))
-                .thenReturn(Optional.of("Connect WARP through SOCKS5 proxy"));
         when(progressService.find(String.valueOf(RUN_ID))).thenReturn(Optional.empty());
 
         LiveTrackingStatus status = service.resolve(RUN_ID);
 
         assertThat(status.phase()).isEqualTo("FAILED");
-        assertThat(status.message()).isEqualTo(LiveTrackingStatusService.EGRESS_OFFLINE_MESSAGE);
-        assertThat(status.message()).contains("WARP");
+        assertThat(status.message()).isEqualTo(LiveTrackingStatusService.FAILURE_MESSAGE);
+        assertThat(status.message()).doesNotContainIgnoringCase("warp");
+        assertThat(status.message()).doesNotContainIgnoringCase("github");
+        assertThat(status.message()).doesNotContainIgnoringCase("proxy");
+        assertThat(status.message()).doesNotContainIgnoringCase("telefono");
         assertThat(status.message()).doesNotContainIgnoringCase("teléfono");
-        assertThat(status.running()).isFalse();
-    }
-
-    @Test
-    @DisplayName("Un paso de Tailscale de la etapa anterior sigue contando como fallo de egreso")
-    void shouldStillRecognizeLegacyTailscaleEgressStep() {
-        when(gitHubActionsClient.findRun(RUN_ID)).thenReturn(Optional.of(run("completed", "failure")));
-        when(gitHubActionsClient.findFailedStep(RUN_ID))
-                .thenReturn(Optional.of("Connect to Tailscale (Phone Exit Node)"));
-        when(progressService.find(String.valueOf(RUN_ID))).thenReturn(Optional.empty());
-
-        LiveTrackingStatus status = service.resolve(RUN_ID);
-
-        assertThat(status.message()).isEqualTo(LiveTrackingStatusService.EGRESS_OFFLINE_MESSAGE);
-    }
-
-    @Test
-    @DisplayName("La verificación de la salida por WARP se reconoce como fallo de egreso")
-    void shouldRecognizeVerifyEgressStep() {
-        when(gitHubActionsClient.findRun(RUN_ID)).thenReturn(Optional.of(run("completed", "failure")));
-        when(gitHubActionsClient.findFailedStep(RUN_ID))
-                .thenReturn(Optional.of("Verify egress through WARP SOCKS5"));
-        when(progressService.find(String.valueOf(RUN_ID))).thenReturn(Optional.empty());
-
-        LiveTrackingStatus status = service.resolve(RUN_ID);
-
-        assertThat(status.phase()).isEqualTo("FAILED");
-        assertThat(status.message()).isEqualTo(LiveTrackingStatusService.EGRESS_OFFLINE_MESSAGE);
-    }
-
-    @Test
-    @DisplayName("Si falla la instalación de WARP, tampoco hay egreso y se avisa de ello")
-    void shouldRecognizeWarpInstallStep() {
-        when(gitHubActionsClient.findRun(RUN_ID)).thenReturn(Optional.of(run("completed", "failure")));
-        when(gitHubActionsClient.findFailedStep(RUN_ID))
-                .thenReturn(Optional.of("Install cloudflare-warp"));
-        when(progressService.find(String.valueOf(RUN_ID))).thenReturn(Optional.empty());
-
-        LiveTrackingStatus status = service.resolve(RUN_ID);
-
-        assertThat(status.phase()).isEqualTo("FAILED");
-        assertThat(status.message()).isEqualTo(LiveTrackingStatusService.EGRESS_OFFLINE_MESSAGE);
-    }
-
-    @Test
-    @DisplayName("Un paso que solo menciona Tailscale de pasada no es fallo de egreso")
-    void shouldNotTreatPrefetchStepAsEgressFailure() {
-        // "Prefetch ChromeDriver and resolve driver before Tailscale" conserva la
-        // palabra "Tailscale" por razones historicas, pero no mueve el egreso.
-        when(gitHubActionsClient.findRun(RUN_ID)).thenReturn(Optional.of(run("completed", "failure")));
-        when(gitHubActionsClient.findFailedStep(RUN_ID))
-                .thenReturn(Optional.of("Prefetch ChromeDriver and resolve driver before Tailscale"));
-        when(progressService.find(String.valueOf(RUN_ID))).thenReturn(Optional.empty());
-
-        LiveTrackingStatus status = service.resolve(RUN_ID);
-
-        assertThat(status.phase()).isEqualTo("FAILED");
-        assertThat(status.message()).isEqualTo(LiveTrackingStatusService.GENERIC_FAILURE_MESSAGE);
-        assertThat(status.running()).isFalse();
-    }
-
-    @Test
-    @DisplayName("Los pasos que solo nombran WARP de pasada caen en el mensaje genérico")
-    void shouldNotTreatWarpMentionsAsEgressFailure() {
-        when(gitHubActionsClient.findRun(RUN_ID)).thenReturn(Optional.of(run("completed", "failure")));
-        when(progressService.find(String.valueOf(RUN_ID))).thenReturn(Optional.empty());
-
-        for (String step : new String[]{"Build application (before WARP)", "Cache WARP packages"}) {
-            when(gitHubActionsClient.findFailedStep(RUN_ID)).thenReturn(Optional.of(step));
-
-            LiveTrackingStatus status = service.resolve(RUN_ID);
-
-            assertThat(status.message())
-                    .as("paso: %s", step)
-                    .isEqualTo(LiveTrackingStatusService.GENERIC_FAILURE_MESSAGE);
-        }
-    }
-
-    @Test
-    @DisplayName("Si falla otro paso, el mensaje es genérico y apunta a GitHub")
-    void shouldNotBlamePhoneForOtherFailures() {
-        when(gitHubActionsClient.findRun(RUN_ID)).thenReturn(Optional.of(run("completed", "failure")));
-        when(gitHubActionsClient.findFailedStep(RUN_ID)).thenReturn(Optional.of("Build application"));
-        when(progressService.find(String.valueOf(RUN_ID))).thenReturn(Optional.empty());
-
-        LiveTrackingStatus status = service.resolve(RUN_ID);
-
-        assertThat(status.phase()).isEqualTo("FAILED");
-        assertThat(status.message()).isEqualTo(LiveTrackingStatusService.GENERIC_FAILURE_MESSAGE);
         assertThat(status.runUrl()).contains("/actions/runs/" + RUN_ID);
     }
 

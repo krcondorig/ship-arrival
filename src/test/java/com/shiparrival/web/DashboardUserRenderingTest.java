@@ -158,6 +158,38 @@ class DashboardUserRenderingTest {
     }
 
     @Test
+    @DisplayName("Una ETA vencida solo se pinta en verde si el estado es ARRIVED")
+    void shouldDistinguishOverdueEtaFromConfirmedArrival() throws Exception {
+        AppUser user = repository.save(AppUser.builder()
+                .username("ana-vencida").passwordHash("h").role(UserRole.USER).enabled(true)
+                .activeSessionExpiresAt(java.time.LocalDateTime.now().plusHours(1)).build());
+
+        // daysRemaining = ChronoUnit.DAYS.between(hoy, ETA) = -2.
+        // En tránsito: la ETA pasó pero nadie confirmó el arribo -> "Vencida 2 d".
+        shipmentRepository.save(Shipment.builder()
+                .trackingNumber("TESTBL800301").carrier(Carrier.ONE)
+                .status(ShipmentStatus.IN_TRANSIT)
+                .estimatedArrival(java.time.LocalDateTime.now().minusDays(2)).build());
+
+        // Arribado: el negativo sí es un arribo consumado -> "Hace 2 d".
+        shipmentRepository.save(Shipment.builder()
+                .trackingNumber("TESTBL800302").carrier(Carrier.ONE)
+                .status(ShipmentStatus.ARRIVED)
+                .estimatedArrival(java.time.LocalDateTime.now().minusDays(2)).build());
+
+        mockMvc.perform(get("/").sessionAttr(AuthFilter.SESSION_USER_ID, user.getId()))
+                .andExpect(status().isOk())
+                // Rama nueva: ETA vencida sin arribo confirmado.
+                .andExpect(content().string(containsString(">Vencida 2 d<")))
+                .andExpect(content().string(containsString("sin arribo confirmado")))
+                // Rama previa intacta: el arribo confirmado conserva su texto.
+                // Se ancla con los delimitadores de etiqueta porque el comentario
+                // explicativo de la plantilla contiene la cadena "Hace 2 d" y se
+                // emite en el HTML; una aserción laxa pasaría sin renderizar nada.
+                .andExpect(content().string(containsString(">Hace 2 d<")));
+    }
+
+    @Test
     @DisplayName("Un administrador puede eliminar una guía pendiente desde el dashboard")
     void shouldAllowAdminToDeletePendingShipment() throws Exception {
         AppUser admin = repository.save(AppUser.builder()
