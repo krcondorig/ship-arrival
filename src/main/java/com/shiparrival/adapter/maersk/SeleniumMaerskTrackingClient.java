@@ -204,7 +204,13 @@ public class SeleniumMaerskTrackingClient implements MaerskTrackingClient {
     }
 
     private BrowserSession openChromeSession() {
-        ChromeDriver driver = createDriver();
+        String proxy = System.getProperty("maersk.proxy", System.getenv("MAERSK_PROXY"));
+        if (proxy != null && !proxy.isBlank()) {
+            log.info("Iniciando sesión de Maersk usando proxy: {}", proxy.trim());
+        } else {
+            log.info("Iniciando sesión de Maersk usando conexión directa");
+        }
+        ChromeDriver driver = createDriver(proxy);
         return new BrowserSession() {
             @Override
             public String fetch(String trackingNumber) {
@@ -224,7 +230,7 @@ public class SeleniumMaerskTrackingClient implements MaerskTrackingClient {
         };
     }
 
-    static ChromeOptions createChromeOptions() {
+    static ChromeOptions createChromeOptions(String proxy) {
         ChromeOptions options = new ChromeOptions();
         options.addArguments(
                 "--headless=new",
@@ -237,6 +243,9 @@ public class SeleniumMaerskTrackingClient implements MaerskTrackingClient {
                 "--lang=en-US,en;q=0.9",
                 "--user-agent=" + USER_AGENT
         );
+        if (proxy != null && !proxy.isBlank()) {
+            options.addArguments("--proxy-server=" + proxy.trim());
+        }
         options.setPageLoadStrategy(PageLoadStrategy.EAGER);
         options.setExperimentalOption("excludeSwitches", List.of("enable-automation"));
         options.setExperimentalOption("useAutomationExtension", false);
@@ -244,6 +253,10 @@ public class SeleniumMaerskTrackingClient implements MaerskTrackingClient {
                 "profile.managed_default_content_settings.images", 2
         ));
         return options;
+    }
+
+    static ChromeOptions createChromeOptions() {
+        return createChromeOptions(null);
     }
 
     static Map<String, Object> createUserAgentOverrideParams() {
@@ -255,8 +268,8 @@ public class SeleniumMaerskTrackingClient implements MaerskTrackingClient {
         );
     }
 
-    private ChromeDriver createDriver() {
-        ChromeOptions options = createChromeOptions();
+    private ChromeDriver createDriver(String proxy) {
+        ChromeOptions options = createChromeOptions(proxy);
         ChromeDriver driver = new ChromeDriver(options);
         configureDriver(driver);
         return driver;
