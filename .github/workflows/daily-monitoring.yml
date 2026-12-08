@@ -232,6 +232,7 @@ jobs:
           ZENROWS_API_KEY: ${{ secrets.ZENROWS_API_KEY }}
           TRACKING_MANUAL_CHECK_CARRIERS: ""
           HAPAG_LLOYD_PROXY: "socks5://127.0.0.1:40000"
+          MAERSK_PROXY: "socks5://127.0.0.1:40000"
           HAPAG_LLOYD_HEADLESS: "true"
           HAPAG_LLOYD_CLIENT: "chrome"
           # Contingencia, no camino primario: si el Chrome sobre WARP falla, se
