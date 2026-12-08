@@ -39,16 +39,40 @@ public class SeleniumMaerskTrackingClient implements MaerskTrackingClient {
     private static final long RETRY_DELAY_MS = 2000L;
     private static final int MAX_ATTEMPTS = 2;
 
-    private static final String USER_AGENT =
+    static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                     + "AppleWebKit/537.36 (KHTML, like Gecko) "
                     + "Chrome/132.0.0.0 Safari/537.36";
+
+    static final List<Map<String, Object>> BRAND_LIST = List.of(
+            Map.of("brand", "Not A(Brand", "version", "8"),
+            Map.of("brand", "Chromium", "version", "132"),
+            Map.of("brand", "Google Chrome", "version", "132")
+    );
+
+    static final List<Map<String, Object>> FULL_VERSION_LIST = List.of(
+            Map.of("brand", "Not A(Brand", "version", "8.0.0.0"),
+            Map.of("brand", "Chromium", "version", "132.0.0.0"),
+            Map.of("brand", "Google Chrome", "version", "132.0.0.0")
+    );
+
+    static final Map<String, Object> USER_AGENT_METADATA = Map.of(
+            "platform", "Windows",
+            "platformVersion", "10.0.0",
+            "architecture", "x86",
+            "model", "",
+            "mobile", false,
+            "bitness", "64",
+            "wow64", false,
+            "brands", BRAND_LIST,
+            "fullVersionList", FULL_VERSION_LIST
+    );
 
     /**
      * Interceptor que guarda todas las respuestas de la API de rastreo de Maersk.
      * Se almacenan en un arreglo porque la página puede hacer más de un intento.
      */
-    private static final String FETCH_INTERCEPTOR = """
+    static final String FETCH_INTERCEPTOR = """
             (function () {
                 if (window.__maerskInterceptorInstalled) {
                     return;
@@ -79,8 +103,33 @@ public class SeleniumMaerskTrackingClient implements MaerskTrackingClient {
             })();
             """;
 
-    private static final String ANTI_DETECTION_SCRIPT =
-            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});";
+    static final String ANTI_DETECTION_SCRIPT = """
+            (function () {
+                try {
+                    delete Object.getPrototypeOf(navigator).webdriver;
+                } catch (e) {}
+                try {
+                    Object.defineProperty(navigator, 'webdriver', {
+                        get: () => undefined
+                    });
+                } catch (e) {}
+                try {
+                    Object.defineProperty(navigator, 'platform', {
+                        get: () => 'Win32'
+                    });
+                } catch (e) {}
+                try {
+                    Object.defineProperty(navigator, 'languages', {
+                        get: () => ['en-US', 'en']
+                    });
+                } catch (e) {}
+                if (!window.chrome) {
+                    window.chrome = { runtime: {} };
+                } else if (!window.chrome.runtime) {
+                    window.chrome.runtime = {};
+                }
+            })();
+            """;
 
     interface BrowserSession extends AutoCloseable {
         String fetch(String trackingNumber);
@@ -197,17 +246,37 @@ public class SeleniumMaerskTrackingClient implements MaerskTrackingClient {
         return options;
     }
 
+    static Map<String, Object> createUserAgentOverrideParams() {
+        return Map.of(
+                "userAgent", USER_AGENT,
+                "acceptLanguage", "en-US,en;q=0.9",
+                "platform", "Win32",
+                "userAgentMetadata", USER_AGENT_METADATA
+        );
+    }
+
     private ChromeDriver createDriver() {
         ChromeOptions options = createChromeOptions();
         ChromeDriver driver = new ChromeDriver(options);
+        configureDriver(driver);
+        return driver;
+    }
+
+    void configureDriver(ChromeDriver driver) {
         driver.manage().timeouts().pageLoadTimeout(PAGE_LOAD_TIMEOUT);
+        configureCdp(driver);
+    }
+
+    void configureCdp(ChromeDriver driver) {
+        driver.executeCdpCommand(
+                "Network.setUserAgentOverride",
+                createUserAgentOverrideParams());
         driver.executeCdpCommand(
                 "Page.addScriptToEvaluateOnNewDocument",
                 Map.of("source", ANTI_DETECTION_SCRIPT));
         driver.executeCdpCommand(
                 "Page.addScriptToEvaluateOnNewDocument",
                 Map.of("source", FETCH_INTERCEPTOR));
-        return driver;
     }
 
     private String waitForTrackingResponse(ChromeDriver driver, String trackingNumber) {
